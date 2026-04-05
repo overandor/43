@@ -1,0 +1,64 @@
+{
+  "scriptMetadata": {
+    "name": "Chatbase Chatbot Initialization",
+    "type": "client-side",
+    "purpose": "Initialize and embed Chatbase chat widget",
+    "domain": "www.chatbase.co",
+    "version": "1.0.0"
+  },
+  "environmentVariables": {
+    "NEXT_PUBLIC_CHATBOT_ID": {
+      "description": "Chatbase chatbot identifier",
+      "required": true,
+      "example": "your-chatbot-id-here"
+    }
+  },
+  "scriptContent": "(function(){if(!window.chatbase||window.chatbase(\"getState\")!==\"initialized\"){window.chatbase=(...arguments)=>{if(!window.chatbase.q){window.chatbase.q=[]}window.chatbase.q.push(arguments)};window.chatbase=new Proxy(window.chatbase,{get(target,prop){if(prop===\"q\"){return target.q}return(...args)=>target(prop,...args)}})}const onLoad=function(){const script=document.createElement(\"script\");script.src=\"www.chatbase.co/embed.min.js\";script.id=\"${process.env.NEXT_PUBLIC_CHATBOT_ID}\";script.domain=\"www.chatbase.co\";document.body.appendChild(script)};if(document.readyState===\"complete\"){onLoad()}else{window.addEventListener(\"load\",onLoad)}})();",
+  "scriptBreakdown": {
+    "initialization": {
+      "description": "Creates chatbase window object with queue pattern",
+      "code": "if(!window.chatbase||window.chatbase(\"getState\")!==\"initialized\"){window.chatbase=(...arguments)=>{if(!window.chatbase.q){window.chatbase.q=[]}window.chatbase.q.push(arguments)}}"
+    },
+    "proxy": {
+      "description": "Sets up proxy for method chaining",
+      "code": "window.chatbase=new Proxy(window.chatbase,{get(target,prop){if(prop===\"q\"){return target.q}return(...args)=>target(prop,...args)}})"
+    },
+    "loader": {
+      "description": "Dynamically loads the Chatbase embed script",
+      "code": "const onLoad=function(){const script=document.createElement(\"script\");script.src=\"www.chatbase.co/embed.min.js\";script.id=\"${process.env.NEXT_PUBLIC_CHATBOT_ID}\";script.domain=\"www.chatbase.co\";document.body.appendChild(script)}"
+    },
+    "execution": {
+      "description": "Executes loader on page ready",
+      "code": "if(document.readyState===\"complete\"){onLoad()}else{window.addEventListener(\"load\",onLoad)}"
+    }
+  },
+  "integration": {
+    "nextjs": {
+      "component": "Script",
+      "placement": "layout.tsx or page.tsx",
+      "example": "<Script>{`${scriptContent}`}</Script>"
+    },
+    "html": {
+      "placement": "Before closing </body> tag",
+      "example": "<script>${scriptContent}</script>"
+    },
+    "markdown": {
+      "example": "```javascript\\n${scriptContent}\\n```"
+    }
+  },
+  "openaiPromptTemplate": {
+    "systemPrompt": "You are integrating a Chatbase chatbot. Use the following configuration:",
+    "configuration": {
+      "script": "${scriptContent}",
+      "domain": "www.chatbase.co",
+      "envVar": "NEXT_PUBLIC_CHATBOT_ID",
+      "placement": "Add to layout.tsx using Next.js Script component"
+    },
+    "instructions": [
+      "1. Ensure NEXT_PUBLIC_CHATBOT_ID is set in environment variables",
+      "2. Import Script from 'next/script'",
+      "3. Add the script component to your layout",
+      "4. The chatbot will initialize automatically on page load"
+    ]
+  }
+}
