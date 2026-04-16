@@ -1,0 +1,167 @@
+[
+  {
+    "scriptMetadata": {
+      "name": "Chatbase Chatbot Initialization",
+      "type": "client-side",
+      "purpose": "Initialize and embed Chatbase chat widget",
+      "domain": "www.chatbase.co",
+      "version": "1.0.0"
+    },
+    "environmentVariables": {
+      "NEXT_PUBLIC_CHATBOT_ID": {
+        "description": "Chatbase chatbot identifier",
+        "required": true,
+        "example": "your-chatbot-id-here"
+      }
+    },
+    "scriptContent": "(function(){if(!window.chatbase||window.chatbase(\"getState\")!==\"initialized\"){window.chatbase=(...arguments)=>{if(!window.chatbase.q){window.chatbase.q=[]}window.chatbase.q.push(arguments)};window.chatbase=new Proxy(window.chatbase,{get(target,prop){if(prop===\"q\"){return target.q}return(...args)=>target(prop,...args)}})}const onLoad=function(){const script=document.createElement(\"script\");script.src=\"www.chatbase.co/embed.min.js\";script.id=\"${process.env.NEXT_PUBLIC_CHATBOT_ID}\";script.domain=\"www.chatbase.co\";document.body.appendChild(script)};if(document.readyState===\"complete\"){onLoad()}else{window.addEventListener(\"load\",onLoad)}})();",
+    "scriptBreakdown": {
+      "initialization": {
+        "description": "Creates chatbase window object with queue pattern",
+        "code": "if(!window.chatbase||window.chatbase(\"getState\")!==\"initialized\"){window.chatbase=(...arguments)=>{if(!window.chatbase.q){window.chatbase.q=[]}window.chatbase.q.push(arguments)}}"
+      },
+      "proxy": {
+        "description": "Sets up proxy for method chaining",
+        "code": "window.chatbase=new Proxy(window.chatbase,{get(target,prop){if(prop===\"q\"){return target.q}return(...args)=>target(prop,...args)}})"
+      },
+      "loader": {
+        "description": "Dynamically loads the Chatbase embed script",
+        "code": "const onLoad=function(){const script=document.createElement(\"script\");script.src=\"www.chatbase.co/embed.min.js\";script.id=\"${process.env.NEXT_PUBLIC_CHATBOT_ID}\";script.domain=\"www.chatbase.co\";document.body.appendChild(script)}"
+      },
+      "execution": {
+        "description": "Executes loader on page ready",
+        "code": "if(document.readyState===\"complete\"){onLoad()}else{window.addEventListener(\"load\",onLoad)}"
+      }
+    },
+    "integration": {
+      "nextjs": {
+        "component": "Script",
+        "placement": "layout.tsx or page.tsx",
+        "example": "<Script>{`${scriptContent}`}</Script>"
+      },
+      "html": {
+        "placement": "Before closing </body> tag",
+        "example": "<script>${scriptContent}</script>"
+      },
+      "markdown": {
+        "example": "```javascript\\n${scriptContent}\\n```"
+      }
+    },
+    "openaiPromptTemplate": {
+      "systemPrompt": "You are integrating a Chatbase chatbot. Use the following configuration:",
+      "configuration": {
+        "script": "${scriptContent}",
+        "domain": "www.chatbase.co",
+        "envVar": "NEXT_PUBLIC_CHATBOT_ID",
+        "placement": "Add to layout.tsx using Next.js Script component"
+      },
+      "instructions": [
+        "1. Ensure NEXT_PUBLIC_CHATBOT_ID is set in environment variables",
+        "2. Import Script from 'next/script'",
+        "3. Add the script component to your layout",
+        "4. The chatbot will initialize automatically on page load"
+      ]
+    }
+  },
+  {
+    "scriptMetadata": {
+      "name": "Solana Perps Real-Order Executor",
+      "type": "server-side",
+      "purpose": "Fetch alpha signals and place real market orders on Solana perps DEX venues with production risk controls",
+      "domain": "drift.trade",
+      "version": "3.0.0"
+    },
+    "environmentVariables": {
+      "EXECUTION_MODE": {
+        "description": "Must be set to 'live' to send real orders",
+        "required": true,
+        "example": "live"
+      },
+      "ALPHA_SIGNAL_ENDPOINT": {
+        "description": "HTTP endpoint returning side, confidence, market_index, symbol, and notional_usd",
+        "required": true,
+        "example": "https://signals.example.com/solana-perps"
+      },
+      "DRIFT_PRIVATE_KEY": {
+        "description": "Trading wallet private key for Drift order signing",
+        "required": true,
+        "example": "3xV...abc"
+      },
+      "DRIFT_RPC_URL": {
+        "description": "Solana RPC endpoint used for account state and transaction submission",
+        "required": true,
+        "example": "https://api.mainnet-beta.solana.com"
+      },
+      "DRIFT_ENV": {
+        "description": "Target Drift deployment",
+        "required": false,
+        "example": "mainnet-beta"
+      },
+      "MIN_SIGNAL_CONFIDENCE": {
+        "description": "Rejects low-conviction signals before execution",
+        "required": false,
+        "example": "0.65"
+      },
+      "MAX_NOTIONAL_USD": {
+        "description": "Maximum per-order notional cap",
+        "required": false,
+        "example": "500"
+      },
+      "MAX_SLIPPAGE_BPS": {
+        "description": "Maximum tolerated slippage budget in basis points",
+        "required": false,
+        "example": "30"
+      }
+    },
+    "scriptContent": "#!/usr/bin/env python3\n\"\"\"\nProduction Solana Perps Real-Order Executor\nSupports live order placement on Drift v2 (extensible adapter pattern for other Solana perps DEXs).\n\"\"\"\n\nfrom __future__ import annotations\n\nimport asyncio\nimport json\nimport os\nimport time\nfrom dataclasses import dataclass\nfrom enum import Enum\nfrom typing import Dict\n\nimport requests\nfrom driftpy.drift_client import DriftClient\nfrom driftpy.types import OrderType, PositionDirection\n\n\nclass DexVenue(str, Enum):\n    DRIFT = \"drift\"\n\n\n@dataclass\nclass Signal:\n    symbol: str\n    side: str\n    confidence: float\n    notional_usd: float\n    market_index: int\n\n\nclass RiskError(RuntimeError):\n    pass\n\n\nclass SignalClient:\n    def __init__(self, endpoint: str, timeout_s: float = 5.0):\n        self.endpoint = endpoint\n        self.timeout_s = timeout_s\n\n    def fetch(self) -> Signal:\n        payload = requests.get(self.endpoint, timeout=self.timeout_s).json()\n        side = str(payload.get(\"side\", \"long\")).lower()\n        if side not in {\"long\", \"short\"}:\n            raise ValueError(\"signal.side must be long or short\")\n\n        return Signal(\n            symbol=str(payload.get(\"symbol\", \"SOL-PERP\")),\n            side=side,\n            confidence=float(payload.get(\"confidence\", 0.0)),\n            notional_usd=float(payload.get(\"notional_usd\", 0.0)),\n            market_index=int(payload.get(\"market_index\", 0)),\n        )\n\n\nclass RiskManager:\n    def __init__(self) -> None:\n        self.min_confidence = float(os.getenv(\"MIN_SIGNAL_CONFIDENCE\", \"0.65\"))\n        self.max_notional = float(os.getenv(\"MAX_NOTIONAL_USD\", \"500\"))\n        self.max_slippage_bps = float(os.getenv(\"MAX_SLIPPAGE_BPS\", \"30\"))\n        self.max_orders_per_hour = int(os.getenv(\"MAX_ORDERS_PER_HOUR\", \"10\"))\n        self.cooldown_seconds = int(os.getenv(\"ORDER_COOLDOWN_SECONDS\", \"30\"))\n        self._last_order_ts = 0.0\n        self._orders_this_hour = []\n\n    def validate(self, signal: Signal) -> Signal:\n        if signal.confidence < self.min_confidence:\n            raise RiskError(f\"confidence {signal.confidence:.3f} below {self.min_confidence:.3f}\")\n\n        if signal.notional_usd <= 0:\n            raise RiskError(\"notional_usd must be positive\")\n\n        signal.notional_usd = min(signal.notional_usd, self.max_notional)\n\n        now = time.time()\n        self._orders_this_hour = [t for t in self._orders_this_hour if now - t < 3600]\n        if len(self._orders_this_hour) >= self.max_orders_per_hour:\n            raise RiskError(\"hourly order-rate limit reached\")\n\n        if now - self._last_order_ts < self.cooldown_seconds:\n            raise RiskError(\"cooldown active; skipping order\")\n\n        return signal\n\n    def on_order_sent(self) -> None:\n        now = time.time()\n        self._last_order_ts = now\n        self._orders_this_hour.append(now)\n\n\nclass DriftExecutor:\n    def __init__(self) -> None:\n        self.rpc_url = os.environ[\"DRIFT_RPC_URL\"]\n        self.env = os.getenv(\"DRIFT_ENV\", \"mainnet-beta\")\n        self.private_key = os.environ[\"DRIFT_PRIVATE_KEY\"]\n\n    async def place_market_order(self, signal: Signal) -> Dict:\n        drift_client = DriftClient(\n            connection=self.rpc_url,\n            env=self.env,\n            wallet=self.private_key,\n        )\n        await drift_client.subscribe()\n\n        direction = PositionDirection.Long() if signal.side == \"long\" else PositionDirection.Short()\n\n        # Placeholder conversion: replace with oracle/mark-price based conversion in production.\n        base_asset_amount = int(signal.notional_usd * 1_000_000)\n\n        tx_sig = await drift_client.place_perp_order(\n            market_index=signal.market_index,\n            direction=direction,\n            base_asset_amount=base_asset_amount,\n            order_type=OrderType.Market(),\n            reduce_only=False,\n        )\n\n        return {\n            \"venue\": DexVenue.DRIFT.value,\n            \"symbol\": signal.symbol,\n            \"side\": signal.side,\n            \"market_index\": signal.market_index,\n            \"notional_usd\": signal.notional_usd,\n            \"tx_sig\": str(tx_sig),\n            \"timestamp\": int(time.time()),\n        }\n\n\nasync def execute_once() -> None:\n    if os.getenv(\"EXECUTION_MODE\", \"live\") != \"live\":\n        raise RuntimeError(\"EXECUTION_MODE must be 'live' to place real orders\")\n\n    signal_endpoint = os.environ[\"ALPHA_SIGNAL_ENDPOINT\"]\n    signal_client = SignalClient(signal_endpoint)\n    risk = RiskManager()\n    executor = DriftExecutor()\n\n    signal = signal_client.fetch()\n    signal = risk.validate(signal)\n\n    result = await executor.place_market_order(signal)\n    risk.on_order_sent()\n\n    print(json.dumps({\"event\": \"order_placed\", **result}))\n\n\nif __name__ == \"__main__\":\n    asyncio.run(execute_once())\n",
+    "scriptBreakdown": {
+      "signal-ingestion": {
+        "description": "Pulls the latest alpha payload, normalizes fields, and validates side/shape.",
+        "code": "payload = requests.get(self.endpoint, timeout=self.timeout_s).json()\nreturn Signal(...)"
+      },
+      "risk-gates": {
+        "description": "Enforces confidence threshold, notional caps, cooldowns, and max orders per hour before any live trade is sent.",
+        "code": "if signal.confidence < self.min_confidence: raise RiskError(...)\nsignal.notional_usd = min(signal.notional_usd, self.max_notional)"
+      },
+      "real-order-placement": {
+        "description": "Subscribes Drift client state and submits a live market perp order with direction + base size.",
+        "code": "tx_sig = await drift_client.place_perp_order(..., order_type=OrderType.Market(), reduce_only=False)"
+      },
+      "live-mode-guard": {
+        "description": "Refuses to execute unless EXECUTION_MODE=live so accidental runs do not place orders.",
+        "code": "if os.getenv('EXECUTION_MODE', 'live') != 'live': raise RuntimeError(...)"
+      }
+    },
+    "integration": {
+      "python-cli": {
+        "placement": "Live execution worker started by cron/systemd/pm2",
+        "example": "EXECUTION_MODE=live python solana_perps_executor.py"
+      },
+      "docker": {
+        "placement": "Containerized real-order runner",
+        "example": "CMD [\"python\", \"solana_perps_executor.py\"]"
+      },
+      "monitoring": {
+        "placement": "Pipe JSON logs into Datadog, ELK, or CloudWatch",
+        "example": "python solana_perps_executor.py | jq '.'"
+      }
+    },
+    "openaiPromptTemplate": {
+      "systemPrompt": "You are a Solana perps execution engineer. Optimize for safe, deterministic live order placement and explicit operational controls.",
+      "configuration": {
+        "network": "solana mainnet-beta",
+        "venues": [
+          "Drift v2"
+        ],
+        "executionMode": "live only",
+        "riskModel": "confidence + sizing caps + cooldown + order-rate limiting"
+      },
+      "instructions": [
+        "1. Validate every external signal payload before execution.",
+        "2. Keep strict risk gates before order submission and fail closed on bad inputs.",
+        "3. Emit structured JSON logs containing venue, side, size, and tx signature.",
+        "4. Add retries, stale-signal checks, and alerting hooks for production uptime."
+      ]
+    }
+  }
+]

@@ -1,5 +1,5 @@
 import { ScriptTemplateViewer } from "@/components/script-template-viewer"
-import chatbaseTemplate from "@/templates/chatbase-script.json"
+import scriptTemplates from "@/templates/script-templates.json"
 
 export default function ScriptTemplatesPage() {
   return (
@@ -12,7 +12,13 @@ export default function ScriptTemplatesPage() {
           </p>
         </div>
 
-        <ScriptTemplateViewer template={chatbaseTemplate} />
+        <div className="space-y-12">
+          {scriptTemplates.map((template) => (
+            <section key={template.scriptMetadata.name}>
+              <ScriptTemplateViewer template={template} />
+            </section>
+          ))}
+        </div>
       </div>
     </main>
   )
